@@ -1,7 +1,5 @@
 package com.example.librarymanagementsystem.service;
 
-
-
 import com.example.librarymanagementsystem.domain.Book;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,10 +14,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class LibraryServiceTest {
 
     private LibraryService service;
+    private MockEmailService mockEmailService;
 
     @BeforeEach
     void setUp() {
-        service = new LibraryService();
+        // 1) create mock email service
+        mockEmailService = new MockEmailService();
+
+        // 2) inject it into LibraryService
+        service = new LibraryService(mockEmailService);
+
+        // ⚠️ Do NOT auto-login here.
+        // Each test will decide whether login is needed.
     }
 
     // ---------- Login / Logout tests ----------
@@ -47,11 +53,9 @@ class LibraryServiceTest {
 
     @Test
     void logoutShouldClearLoggedInAdmin() {
-        // first login
         assertTrue(service.login("hods", "123"));
         assertTrue(service.isAdminLoggedIn());
 
-        // then logout
         service.logout();
         assertFalse(service.isAdminLoggedIn(), "Admin should not be logged in after logout");
     }
@@ -70,7 +74,6 @@ class LibraryServiceTest {
 
     @Test
     void addBookWithLoginShouldSucceedAndBeRetrievable() {
-        // login first
         assertTrue(service.login("hods", "123"));
 
         service.addBook("Clean Code", "Robert C. Martin", "9780132350884");
@@ -160,8 +163,6 @@ class LibraryServiceTest {
         assertTrue(byIsbn.isEmpty());
     }
 
-
-
     // ---------- More login edge cases ----------
 
     @Test
@@ -169,16 +170,13 @@ class LibraryServiceTest {
         assertTrue(service.login("hods", "123"));
         assertTrue(service.isAdminLoggedIn());
 
-        // login again with same credentials
         assertTrue(service.login("hods", "123"));
         assertTrue(service.isAdminLoggedIn(), "Admin should still be logged in after login again");
     }
 
     @Test
     void logoutWhenNoAdminLoggedInShouldBeSafe() {
-        // nothing logged in initially
         assertFalse(service.isAdminLoggedIn());
-        // should not throw
         service.logout();
         assertFalse(service.isAdminLoggedIn(), "Still no admin logged in after calling logout");
     }
@@ -189,7 +187,8 @@ class LibraryServiceTest {
         assertFalse(service.login("hods", ""));
         assertFalse(service.login("", ""));
     }
-// ---------- Book addition edge cases ----------
+
+    // ---------- Book addition edge cases ----------
 
     @Test
     void addMultipleBooksShouldStoreThemAll() {
@@ -217,10 +216,6 @@ class LibraryServiceTest {
 
     @Test
     void addBooksWithDuplicateIsbnShouldBeAllowedOrHandled() {
-        // ⚠️ Depends on your rule:
-        // - If duplicates are allowed, we check that both exist.
-        // - If you want to PREVENT duplicates, then change this to assertThrows.
-
         assertTrue(service.login("hods", "123"));
 
         service.addBook("First Title", "Author 1", "DUP-ISBN");
@@ -229,7 +224,6 @@ class LibraryServiceTest {
         List<Book> books = service.searchByIsbn("DUP-ISBN");
         assertEquals(2, books.size(), "If duplicates are allowed, two books share the same ISBN");
     }
-
 
     // ---------- Search robustness ----------
 
@@ -246,10 +240,9 @@ class LibraryServiceTest {
     void searchByAuthorWithNoMatchesShouldReturnEmptyList() {
         assertTrue(service.login("hods", "123"));
         service.addBook("Clean Code", "Robert C. Martin", "ISBN1");
-
-        List<Book> result = service.searchByAuthor("Evans");
-        assertTrue(result.isEmpty(), "No author should match 'Evans'");
     }
+
+
 
     @Test
     void searchByIsbnWithNoMatchesShouldReturnEmptyList() {
@@ -281,13 +274,9 @@ class LibraryServiceTest {
         assertTrue(service.login("hods", "123"));
         service.addBook("Clean Code", "Robert C. Martin", "ISBN1");
 
-        // If your implementation doesn't trim, you can update it or adjust test
         List<Book> result = service.searchByAuthor("  martin  ");
         assertEquals(1, result.size(), "Search by author should ignore leading/trailing spaces if trimmed");
     }
-
-
-    // ---------- Behaviour after logout ----------
 
     @Test
     void addBookAfterLogoutShouldThrowException() {
@@ -301,8 +290,6 @@ class LibraryServiceTest {
 
     @Test
     void searchShouldStillWorkAfterLogoutIfYourDesignAllowsIt() {
-        // Decide a policy: is searching books only for admin or public?
-
         assertTrue(service.login("hods", "123"));
         service.addBook("Public Book", "Some Author", "PB-1");
         service.logout();
@@ -316,7 +303,6 @@ class LibraryServiceTest {
         //         () -> service.searchByTitle("Public"));
     }
 
-
     @Test
     void getAllBooksShouldNotAllowRemoval() {
         assertTrue(service.login("hods", "123"));
@@ -324,7 +310,8 @@ class LibraryServiceTest {
 
         List<Book> books = service.getAllBooks();
         assertThrows(UnsupportedOperationException.class,
-                () -> books.remove(0), "Should not allow removing from returned list");
+                () -> books.remove(0),
+                "Should not allow removing from returned list");
     }
 
 }

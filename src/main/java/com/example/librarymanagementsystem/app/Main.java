@@ -1,44 +1,41 @@
 package com.example.librarymanagementsystem.app;
 
-
-
-import com.example.librarymanagementsystem.service.LibraryService;
 import com.example.librarymanagementsystem.domain.Book;
+import com.example.librarymanagementsystem.service.EmailService;
+import com.example.librarymanagementsystem.service.LibraryService;
+import com.example.librarymanagementsystem.service.SmtpEmailService;
+import jakarta.mail.MessagingException;
 
-import java.util.List;
-import java.util.Scanner;
+import java.time.LocalDate;
 
 public class Main {
     public static void main(String[] args) {
-        LibraryService service = new LibraryService();
-        Scanner scanner = new Scanner(System.in);
+        // Configure SMTP email service
+        String fromEmail = "h.badran456@gmail.com";   // your Gmail
+        String password  = "sxsjgyzczhfuauzd";       // App Password (not your real Gmail password!)
 
-        System.out.println("Welcome to Library System (Sprint 1 demo)");
-        System.out.print("Username: ");
-        String user = scanner.nextLine();
-        System.out.print("Password: ");
-        String pass = scanner.nextLine();
+        EmailService emailService = new SmtpEmailService(fromEmail, password);
+        LibraryService libraryService = new LibraryService(emailService);
 
-        if (!service.login(user, pass)) {
-            System.out.println("Invalid credentials.");
-            return;
+        // --- Admin login required before borrowing ---
+        libraryService.login("hods", "123"); // default admin from LibraryService constructor
+
+        // --- Add a book to the library ---
+        libraryService.addBook("Clean Code", "Robert C. Martin", "9780132350884");
+
+        // --- Borrow the book 30 days ago (so it's overdue today) ---
+        try {
+            libraryService.borrowBook("h.badran456@gmail.com", "9780132350884", LocalDate.now().minusDays(30));
+        } catch (MessagingException e) {
+            System.err.println("❌ Failed to send borrow confirmation: " + e.getMessage());
         }
 
-        System.out.println("Login successful!");
-
-        service.addBook("Clean Code", "Robert C. Martin", "9780132350884");
-        service.addBook("Effective Java", "Joshua Bloch", "9780134685991");
-
-        System.out.print("Search by title: ");
-        String titleQuery = scanner.nextLine();
-
-        List<Book> results = service.searchByTitle(titleQuery);
-        System.out.println("Search results:");
-        for (Book b : results) {
-            System.out.println(" - " + b);
+        // --- Trigger overdue reminder ---
+        try {
+            libraryService.sendOverdueReminders(LocalDate.now());
+            System.out.println("✅ Overdue reminder sent to h.badran456@gmail.com");
+        } catch (MessagingException e) {
+            System.err.println("❌ Failed to send overdue reminder: " + e.getMessage());
         }
-
-        service.logout();
-        System.out.println("Logged out.");
     }
 }

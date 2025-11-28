@@ -2,6 +2,7 @@ package com.example.librarymanagementsystem.service;
 
 import com.example.librarymanagementsystem.domain.Book;
 import com.example.librarymanagementsystem.domain.Loan;
+import jakarta.mail.MessagingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -14,17 +15,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class LibraryServiceSprint2Test {
 
     private LibraryService service;
+    private MockEmailService mockEmailService;
 
     @BeforeEach
     void setUp() {
-        service = new LibraryService();
-        // login as default admin
+        // 1) create mock email service
+        mockEmailService = new MockEmailService();
+
+        // 2) inject it into LibraryService
+        service = new LibraryService(mockEmailService);
+
+        // 3) login as default admin
         boolean loggedIn = service.login("hods", "123");
-        assertTrue(loggedIn, "Precondition: admin login should succeed");
+        assertTrue( loggedIn, "Admin should be logged in for tests" );
     }
 
+
+
     @Test
-    void borrowBookShouldCreateLoanFor28Days() {
+    void borrowBookShouldCreateLoanFor28Days() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
 
         LocalDate today = LocalDate.of(2025, 1, 1);
@@ -56,7 +65,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void cannotBorrowBookThatIsAlreadyBorrowed() {
+    void cannotBorrowBookThatIsAlreadyBorrowed() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
 
         LocalDate today = LocalDate.of(2025, 1, 1);
@@ -68,7 +77,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void returnBookShouldMarkLoanAsReturned() {
+    void returnBookShouldMarkLoanAsReturned() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
@@ -99,7 +108,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void getActiveLoansShouldReturnOnlyNotReturnedLoans() {
+    void getActiveLoansShouldReturnOnlyNotReturnedLoans() throws MessagingException {
         service.addBook("Book A", "Author", "ISBN-A");
         service.addBook("Book B", "Author", "ISBN-B");
 
@@ -118,7 +127,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void overdueLoansShouldBeDetectedAfter29PlusDays() {
+    void overdueLoansShouldBeDetectedAfter29PlusDays() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
@@ -134,7 +143,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void updateFinesShouldComputeFinesBasedOnOverdueLoans() {
+    void updateFinesShouldComputeFinesBasedOnOverdueLoans() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
 
@@ -150,7 +159,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void userWithOutstandingFineCannotBorrow() {
+    void userWithOutstandingFineCannotBorrow() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
         service.addBook("Clean Coder", "Robert C. Martin", "ISBN-222");
 
@@ -170,7 +179,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void userCanBorrowAgainAfterPayingFullFine() {
+    void userCanBorrowAgainAfterPayingFullFine() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
         service.addBook("Clean Coder", "Robert C. Martin", "ISBN-222");
 
@@ -196,7 +205,7 @@ class LibraryServiceSprint2Test {
     }
 
     @Test
-    void payFinePartialShouldReduceFineButStillBlockBorrowUntilZero() {
+    void payFinePartialShouldReduceFineButStillBlockBorrowUntilZero() throws MessagingException {
         service.addBook("Clean Code", "Robert C. Martin", "ISBN-111");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);

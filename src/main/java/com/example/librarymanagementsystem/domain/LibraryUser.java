@@ -4,16 +4,28 @@ import java.util.Objects;
 
 public class LibraryUser {
 
-    private final String name;
-    private double fineBalance; // total unpaid fines
+    private final String name;   // display name or username
+    private final String email;  // real email address
+    private double fineBalance;  // total unpaid fines
 
-    public LibraryUser(String name) {
+    // Constructor that requires both name and email
+    public LibraryUser(String name, String email) {
         this.name = Objects.requireNonNull(name, "name must not be null");
+        this.email = Objects.requireNonNull(email, "email must not be null");
         this.fineBalance = 0.0;
+    }
+
+    // Optional convenience constructor: auto-generate email if not provided
+    public LibraryUser(String name) {
+        this(name, name.toLowerCase().replace(" ", ".") + "@example.com");
     }
 
     public String getName() {
         return name;
+    }
+
+    public String getEmail() {
+        return email;
     }
 
     public double getFineBalance() {
@@ -62,6 +74,7 @@ public class LibraryUser {
     public String toString() {
         return "LibraryUser{" +
                 "name='" + name + '\'' +
+                ", email='" + email + '\'' +
                 ", fineBalance=" + fineBalance +
                 '}';
     }
