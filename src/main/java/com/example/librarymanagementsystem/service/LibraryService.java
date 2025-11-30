@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 
 /**
  * Main application service for library operations
- * (Sprint 1 + Sprint 2 + Sprint 3).
+ * (Sprint 1 + Sprint 2 + Sprint 3 + Sprint 4).
  */
 public class LibraryService {
 
@@ -26,7 +26,7 @@ public class LibraryService {
     private Admin loggedInAdmin; // null = no admin logged in
 
     // Fine configuration
-    private static final double DAILY_FINE_RATE = 1.0; // can change later if needed
+    private static final double DAILY_FINE_RATE = 1.0;
 
     // Sprint 3: email notifications
     private final EmailService emailService;
@@ -35,19 +35,13 @@ public class LibraryService {
     // Constructors
     // ---------------------------------------------------------------------
 
-    /**
-     * Constructor requiring an EmailService.
-     * In production, pass SmtpEmailService to send real emails.
-     * In tests, pass MockEmailService.
-     */
     public LibraryService(EmailService emailService) {
         this.emailService = Objects.requireNonNull(emailService, "emailService must not be null");
-        // default admin
-        admins.add(new Admin("hods", "123"));
+        admins.add(new Admin("hods", "123")); // default admin
     }
 
     // ---------------------------------------------------------------------
-    // Admin login/logout (US1.1, US1.2)
+    // Admin login/logout (Sprint 1)
     // ---------------------------------------------------------------------
 
     public boolean login(String username, String password) {
@@ -75,16 +69,14 @@ public class LibraryService {
     }
 
     // ---------------------------------------------------------------------
-    // Book management (US1.3, US1.4)
+    // Book management (Sprint 1)
     // ---------------------------------------------------------------------
 
     public void addBook(String title, String author, String isbn) {
         requireAdminLoggedIn();
-        Objects.requireNonNull(title, "title must not be null");
-        Objects.requireNonNull(author, "author must not be null");
-        Objects.requireNonNull(isbn, "isbn must not be null");
-
-        // (Optional) later: check duplicate ISBNs
+        Objects.requireNonNull(title);
+        Objects.requireNonNull(author);
+        Objects.requireNonNull(isbn);
         books.add(new Book(title, author, isbn));
     }
 
@@ -93,77 +85,67 @@ public class LibraryService {
     }
 
     public List<Book> searchByTitle(String titlePart) {
-        String t = Objects.requireNonNull(titlePart, "titlePart must not be null")
-                .trim().toLowerCase();
-        return books.stream()
-                .filter(b -> b.getTitle().toLowerCase().contains(t))
+        String t = Objects.requireNonNull(titlePart).trim().toLowerCase();
+        return books.stream().filter(b -> b.getTitle().toLowerCase().contains(t))
                 .collect(Collectors.toList());
     }
 
     public List<Book> searchByAuthor(String authorPart) {
-        String a = Objects.requireNonNull(authorPart, "authorPart must not be null")
-                .trim().toLowerCase();
-        return books.stream()
-                .filter(b -> b.getAuthor().toLowerCase().contains(a))
+        String a = Objects.requireNonNull(authorPart).trim().toLowerCase();
+        return books.stream().filter(b -> b.getAuthor().toLowerCase().contains(a))
                 .collect(Collectors.toList());
     }
 
     public List<Book> searchByIsbn(String isbn) {
-        String i = Objects.requireNonNull(isbn, "isbn must not be null");
-        return books.stream()
-                .filter(b -> b.getIsbn().equalsIgnoreCase(i))
+        String i = Objects.requireNonNull(isbn);
+        return books.stream().filter(b -> b.getIsbn().equalsIgnoreCase(i))
                 .collect(Collectors.toList());
     }
 
     // =====================================================================
-    //                           SPRINT 2
+    // Sprint 2: Borrowing & Overdue
     // =====================================================================
 
-    // ---------- Helper: users ----------
-
-    private LibraryUser getOrCreateUser(String userName) {
+    LibraryUser getOrCreateUser(String userName) {
         return users.computeIfAbsent(userName, LibraryUser::new);
     }
 
-    // ---------- US2.1 Borrow book (28 days) ----------
-
-    /**
-     * Borrow a book for exactly 28 days.
-     * Acceptance: Book marked as borrowed, due date = today + 28 days.
-     */
     public Loan borrowBook(String userName, String isbn, LocalDate today) throws MessagingException {
         requireAdminLoggedIn();
-        Objects.requireNonNull(userName, "userName must not be null");
-        Objects.requireNonNull(isbn, "isbn must not be null");
-        Objects.requireNonNull(today, "today must not be null");
+        Objects.requireNonNull(userName);
+        Objects.requireNonNull(isbn);
+        Objects.requireNonNull(today);
 
         LibraryUser user = getOrCreateUser(userName);
 
-        // We assume fines have been updated externally using updateFines(today).
-        if (!user.canBorrow()) {
-            throw new IllegalStateException("User has outstanding fines and cannot borrow.");
+        // تحديث الغرامات حسب اليوم الحالي قبل التحقق
+        updateFines(today);
+
+        // التحقق بعد التحديث
+        if (!user.canBorrow(today)) {
+            throw new IllegalStateException("User has overdue books or unpaid fines and cannot borrow.");
         }
 
-        // find book
         Book book = books.stream()
                 .filter(b -> b.getIsbn().equalsIgnoreCase(isbn))
                 .findFirst()
                 .orElseThrow(() -> new NoSuchElementException("Book with ISBN " + isbn + " not found"));
 
-        // check if book already borrowed (active loan)
         boolean alreadyBorrowed = loans.stream()
-                .anyMatch(loan -> !loan.isReturned()
-                        && loan.getBook().getIsbn().equalsIgnoreCase(isbn));
+                .anyMatch(loan -> !loan.isReturned() && loan.getBook().getIsbn().equalsIgnoreCase(isbn));
 
         if (alreadyBorrowed) {
             throw new IllegalStateException("Book with ISBN " + isbn + " is already borrowed.");
         }
 
-        // Loan constructor enforces dueDate = borrowDate + 28 days
+        // إنشاء القرض
         Loan loan = new Loan(book, user, today);
-        loans.add(loan);
 
-        // Send real email (or mock) for borrow confirmation
+        // إضافة القرض للخدمة والمستخدم
+        loans.add(loan);
+        user.addLoan(loan); // 🔑 هذا ضروري
+
+        // إرسال ايميل
         String subject = "Library loan confirmation";
         String body = "Dear " + user.getName() + ",\n\n" +
                 "You have borrowed \"" + book.getTitle() + "\" (ISBN: " + book.getIsbn() + ").\n" +
@@ -174,61 +156,38 @@ public class LibraryService {
         return loan;
     }
 
-    /**
-     * Return a borrowed book by ISBN.
-     */
+
+
+
     public void returnBook(String isbn, LocalDate returnDate) {
         requireAdminLoggedIn();
-        Objects.requireNonNull(isbn, "isbn must not be null");
-        Objects.requireNonNull(returnDate, "returnDate must not be null");
+        Objects.requireNonNull(isbn);
+        Objects.requireNonNull(returnDate);
 
         Loan activeLoan = loans.stream()
-                .filter(loan -> !loan.isReturned()
-                        && loan.getBook().getIsbn().equalsIgnoreCase(isbn))
+                .filter(loan -> !loan.isReturned() && loan.getBook().getIsbn().equalsIgnoreCase(isbn))
                 .findFirst()
-                .orElseThrow(() -> new NoSuchElementException(
-                        "No active loan found for ISBN " + isbn));
+                .orElseThrow(() -> new NoSuchElementException("No active loan found for ISBN " + isbn));
 
         activeLoan.markReturned(returnDate);
     }
 
-    /**
-     * Get all active (not returned) loans.
-     */
     public List<Loan> getActiveLoans() {
-        return loans.stream()
-                .filter(loan -> !loan.isReturned())
+        return loans.stream().filter(loan -> !loan.isReturned())
                 .collect(Collectors.toUnmodifiableList());
     }
 
-    // ---------- US2.2 Overdue book detection (> 28 days) ----------
-
-    /**
-     * Overdue = borrowed for more than 28 days.
-     * Acceptance: If current date advanced 29+ days → book is overdue.
-     */
     public List<Loan> getOverdueLoans(LocalDate today) {
-        Objects.requireNonNull(today, "today must not be null");
-        return loans.stream()
-                .filter(loan -> loan.isOverdue(today))
+        Objects.requireNonNull(today);
+        return loans.stream().filter(loan -> loan.isOverdue(today))
                 .collect(Collectors.toUnmodifiableList());
     }
 
-    // ---------- US2.3 Pay fine ----------
-
-    /**
-     * Recalculate fines for all users at date 'today'.
-     * Fine = sum of (days overdue * dailyRate) for each overdue loan.
-     * This keeps each user's fineBalance consistent with the current date.
-     */
     public void updateFines(LocalDate today) {
-        Objects.requireNonNull(today, "today must not be null");
-
-        // reset all balances to 0, then recalculate
+        Objects.requireNonNull(today);
         users.values().forEach(user -> user.setFineBalance(0.0));
 
         Map<LibraryUser, Double> fineByUser = new HashMap<>();
-
         for (Loan loan : loans) {
             double fine = loan.calculateFine(today, DAILY_FINE_RATE);
             if (fine > 0) {
@@ -236,59 +195,28 @@ public class LibraryService {
                 fineByUser.merge(borrower, fine, Double::sum);
             }
         }
-
         fineByUser.forEach(LibraryUser::setFineBalance);
     }
 
-    /**
-     * Pay a fine (full or partial) for a given user.
-     * Acceptance: Fine balance decreases.
-     */
     public void payFine(String userName, double amount) {
-        Objects.requireNonNull(userName, "userName must not be null");
+        Objects.requireNonNull(userName);
         LibraryUser user = getOrCreateUser(userName);
         user.payFine(amount);
     }
 
-    /**
-     * Get the current fine balance for a user.
-     */
     public double getFineBalance(String userName) {
-        Objects.requireNonNull(userName, "userName must not be null");
+        Objects.requireNonNull(userName);
         LibraryUser user = getOrCreateUser(userName);
         return user.getFineBalance();
     }
 
-    /**
-     * Check whether user is allowed to borrow at given date.
-     * Acceptance: user can borrow only after full payment (fineBalance == 0).
-     *
-     * Note: Does NOT recalculate fines; that must be done via updateFines(today).
-     */
-    public boolean canUserBorrow(String userName, LocalDate today) {
-        Objects.requireNonNull(userName, "userName must not be null");
-        Objects.requireNonNull(today, "today must not be null");
-        LibraryUser user = getOrCreateUser(userName);
-        return user.canBorrow();
-    }
-
     // =====================================================================
-    //                           SPRINT 3 (US3.1)
+    // Sprint 3: Reminders
     // =====================================================================
 
-    /**
-     * US3.1 Send reminder
-     *
-     * As an administrator, send reminder emails to users with overdue books.
-     *
-     * Acceptance:
-     *  - Message: "You have n overdue book(s)."
-     *  - Email server (real or mock) records sent messages.
-     */
     public void sendOverdueReminders(LocalDate today) throws MessagingException {
-        Objects.requireNonNull(today, "today must not be null");
+        Objects.requireNonNull(today);
 
-        // Group overdue loans by user
         Map<LibraryUser, List<Loan>> overdueLoansByUser = loans.stream()
                 .filter(loan -> loan.isOverdue(today))
                 .collect(Collectors.groupingBy(Loan::getBorrower));
@@ -308,7 +236,6 @@ public class LibraryService {
                         .append("), due on ").append(loan.getDueDate()).append("\n");
             }
 
-            // Optional: include fine calculation
             double fine = overdueLoans.stream()
                     .mapToDouble(l -> l.calculateFine(today, DAILY_FINE_RATE))
                     .sum();
@@ -318,10 +245,75 @@ public class LibraryService {
 
             body.append("\nPlease return the books as soon as possible.\n\nLibrary System");
 
-            // For testing, send to your Gmail instead of user.getEmail()
             emailService.sendEmail("h.badran456@gmail.com", subject, body.toString());
-
-            System.out.println("✅ Overdue reminder sent for user: " + user.getName());
         }
     }
+
+    // =====================================================================
+    //                           SPRINT 4 (NEW)
+    // =====================================================================
+
+    /**
+     * US4.1: Check if a user can borrow new books
+     * - Cannot borrow if overdue books or unpaid fines
+     */
+    public boolean canBorrowLibraryUser(String userName, LocalDate today) {
+        Objects.requireNonNull(userName);
+        Objects.requireNonNull(today);
+
+        LibraryUser user = getOrCreateUser(userName);
+        return user.canBorrow(today);
+    }
+
+
+    /**
+     * US4.2: Check if user has overdue books
+     */
+    public boolean userHasOverdueBooks(String userName, LocalDate today) {
+        LibraryUser user = getOrCreateUser(userName);
+        return user.hasOverdueBooks(today);
+    }
+
+    /**
+     * US4.3: Get user's unpaid fines
+     */
+    public double getUserUnpaidFines(String userName) {
+        LibraryUser user = getOrCreateUser(userName);
+        return user.getFineBalance();
+    }
+// ===================== US4.2: Unregister user
+    /**
+     * Unregister a user
+     * - Only admins can unregister.
+     * - Users with active loans or unpaid fines cannot be unregistered.
+     */
+    public void unregisterUser(String username) {
+        if (loggedInAdmin == null) {
+            throw new IllegalStateException("Admin must be logged in");
+        }
+        LibraryUser user = users.get(username);
+        if (user == null) {
+            throw new NoSuchElementException("User " + username + " not found");
+        }
+        boolean hasActiveLoans = loans.stream()
+                .anyMatch(loan -> loan.getBorrower().equals(user) && !loan.isReturned());
+        if (hasActiveLoans) {
+            throw new IllegalStateException("Cannot unregister user with active loans");
+        }
+        if (user.getFineBalance() > 0.0) {
+            throw new IllegalStateException("Cannot unregister user with unpaid fines");
+        }
+        users.remove(username);
+    }
+
+
+
+    private boolean currentUserIsAdmin() {
+        // تحقق من تسجيل دخول الأدمن
+        return loggedInAdmin != null;
+    }
+
+
+
+
 }

@@ -170,7 +170,7 @@ class LibraryServiceSprint2Test {
         LocalDate overdueDate = borrowDate.plusDays(28 + 5);
         service.updateFines(overdueDate);
 
-        assertFalse(service.canUserBorrow("Alice", overdueDate),
+        assertFalse(service.canBorrowLibraryUser("Alice", LocalDate.now()),
                 "User with unpaid fines should not be allowed to borrow");
 
         assertThrows(IllegalStateException.class,
@@ -197,12 +197,16 @@ class LibraryServiceSprint2Test {
         service.payFine("Alice", fine);
         assertEquals(0.0, service.getFineBalance("Alice"));
 
-        // Now she should be allowed to borrow again
-        assertTrue(service.canUserBorrow("Alice", overdueDate));
+        // Return the overdue book
+        service.returnBook("ISBN-111", overdueDate);
+
+        // Now she should be allowed to borrow again at the same date
+        assertTrue(service.canBorrowLibraryUser("Alice", overdueDate));
         Loan newLoan = service.borrowBook("Alice", "ISBN-222", overdueDate);
 
         assertEquals("ISBN-222", newLoan.getBook().getIsbn());
     }
+
 
     @Test
     void payFinePartialShouldReduceFineButStillBlockBorrowUntilZero() throws MessagingException {
@@ -222,7 +226,7 @@ class LibraryServiceSprint2Test {
         assertEquals(2.0, service.getFineBalance("Alice"));
 
         // Still should NOT be allowed to borrow
-        assertFalse(service.canUserBorrow("Alice", overdueDate));
+        assertFalse(service.canBorrowLibraryUser("Alice", LocalDate.now()));
     }
 
     @Test
