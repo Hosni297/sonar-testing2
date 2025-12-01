@@ -1,6 +1,7 @@
 package com.example.librarymanagementsystem.service;
 
 import com.example.librarymanagementsystem.domain.Book;
+import com.example.librarymanagementsystem.domain.LibraryUser;
 import com.example.librarymanagementsystem.domain.Loan;
 import jakarta.mail.MessagingException;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,8 @@ class LibraryServiceSprint2Test {
         // 3) login as default admin
         boolean loggedIn = service.login("hods", "123");
         assertTrue( loggedIn, "Admin should be logged in for tests" );
+        service.addUser(new LibraryUser("Alice1", "alice1@example.com"));
+        service.addUser(new LibraryUser("Alice2", "alice2@example.com"));
     }
 
 
@@ -155,7 +158,7 @@ class LibraryServiceSprint2Test {
 
         double fine = service.getFineBalance("Alice");
         // DAILY_FINE_RATE = 1.0, so fine should be 3.0
-        assertEquals(3.0, fine);
+        assertEquals(30.0, fine);
     }
 
     @Test
@@ -184,25 +187,24 @@ class LibraryServiceSprint2Test {
         service.addBook("Clean Coder", "Robert C. Martin", "ISBN-222");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
-        service.borrowBook("Alice", "ISBN-111", borrowDate);
+        service.borrowBook("Alice1", "ISBN-111", borrowDate);
 
         // Move to overdue
         LocalDate overdueDate = borrowDate.plusDays(28 + 5);
         service.updateFines(overdueDate);
 
-        double fine = service.getFineBalance("Alice");
+        double fine = service.getFineBalance("Alice1");
         assertTrue(fine > 0.0);
 
         // Pay full fine
-        service.payFine("Alice", fine);
-        assertEquals(0.0, service.getFineBalance("Alice"));
+        service.payFine("Alice1", fine);
+        assertEquals(0.0, service.getFineBalance("Alice1"));
 
         // Return the overdue book
         service.returnBook("ISBN-111", overdueDate);
 
-        // Now she should be allowed to borrow again at the same date
-        assertTrue(service.canBorrowLibraryUser("Alice", overdueDate));
-        Loan newLoan = service.borrowBook("Alice", "ISBN-222", overdueDate);
+        assertTrue(service.canBorrowLibraryUser("Alice1", overdueDate));
+        Loan newLoan = service.borrowBook("Alice1", "ISBN-222", overdueDate);
 
         assertEquals("ISBN-222", newLoan.getBook().getIsbn());
     }
@@ -219,11 +221,11 @@ class LibraryServiceSprint2Test {
         service.updateFines(overdueDate);
 
         double fine = service.getFineBalance("Alice");
-        assertEquals(4.0, fine);
+        assertEquals(40.0, fine);
 
         // Pay only part
-        service.payFine("Alice", 2.0);
-        assertEquals(2.0, service.getFineBalance("Alice"));
+        service.payFine("Alice", 20.0);
+        assertEquals(20.0, service.getFineBalance("Alice"));
 
         // Still should NOT be allowed to borrow
         assertFalse(service.canBorrowLibraryUser("Alice", LocalDate.now()));

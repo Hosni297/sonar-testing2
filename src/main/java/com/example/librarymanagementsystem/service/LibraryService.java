@@ -1,9 +1,6 @@
 package com.example.librarymanagementsystem.service;
 
-import com.example.librarymanagementsystem.domain.Admin;
-import com.example.librarymanagementsystem.domain.Book;
-import com.example.librarymanagementsystem.domain.LibraryUser;
-import com.example.librarymanagementsystem.domain.Loan;
+import com.example.librarymanagementsystem.domain.*;
 import jakarta.mail.MessagingException;
 
 import java.time.LocalDate;
@@ -12,21 +9,19 @@ import java.util.stream.Collectors;
 
 /**
  * Main application service for library operations
- * (Sprint 1 + Sprint 2 + Sprint 3 + Sprint 4).
+ * (Sprint 1 + Sprint 2 + Sprint 3 + Sprint 4 + Sprint 5).
  */
 public class LibraryService {
 
     private final List<Admin> admins = new ArrayList<>();
     private final List<Book> books = new ArrayList<>();
+    private final List<CD> cds = new ArrayList<>();
 
     // Sprint 2 data
     private final List<Loan> loans = new ArrayList<>();
-    private final Map<String, LibraryUser> users = new HashMap<>();
+    private static final Map<String, LibraryUser> users = new HashMap<>();
 
     private Admin loggedInAdmin; // null = no admin logged in
-
-    // Fine configuration
-    private static final double DAILY_FINE_RATE = 1.0;
 
     // Sprint 3: email notifications
     private final EmailService emailService;
@@ -102,6 +97,63 @@ public class LibraryService {
                 .collect(Collectors.toList());
     }
 
+    // ---------------------------------------------------------------------
+    // CD management (Sprint 5)
+    // ---------------------------------------------------------------------
+
+    public void addCD(String id, String title, String artist) {
+        requireAdminLoggedIn();
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(title);
+        Objects.requireNonNull(artist);
+        cds.add(new CD(id, title, artist));
+    }
+
+    public List<CD> getAllCDs() {
+        return Collections.unmodifiableList(cds);
+    }
+
+    public Loan borrowCD(String userName, String cdId, LocalDate today) throws MessagingException {
+        requireAdminLoggedIn();
+        Objects.requireNonNull(userName);
+        Objects.requireNonNull(cdId);
+        Objects.requireNonNull(today);
+
+        LibraryUser user = getOrCreateUser(userName);
+
+        updateFines(today);
+
+        if (!user.canBorrow(today)) {
+            throw new IllegalStateException("User has overdue items or unpaid fines and cannot borrow.");
+        }
+
+        CD cd = cds.stream()
+                .filter(c -> c.getId().equalsIgnoreCase(cdId))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("CD with ID " + cdId + " not found"));
+
+        boolean alreadyBorrowed = loans.stream()
+                .anyMatch(loan -> !loan.isReturned() && loan.getItem() instanceof CD
+                        && loan.getItem().getId().equalsIgnoreCase(cdId));
+
+        if (alreadyBorrowed) {
+            throw new IllegalStateException("CD with ID " + cdId + " is already borrowed.");
+        }
+
+        Loan loan = new Loan(cd, user, today);
+        loans.add(loan);
+        user.addLoan(loan);
+
+        String subject = "Library CD loan confirmation";
+        String body = "Dear " + user.getName() + ",\n\n" +
+                "You have borrowed CD \"" + cd.getTitle() + "\" by " + cd.getArtist() + ".\n" +
+                "Due date: " + loan.getDueDate() + ".\n\n" +
+                "Enjoy listening!\nLibrary System";
+        emailService.sendEmail(user.getEmail(), subject, body);
+
+        return loan;
+    }
+
     // =====================================================================
     // Sprint 2: Borrowing & Overdue
     // =====================================================================
@@ -118,10 +170,8 @@ public class LibraryService {
 
         LibraryUser user = getOrCreateUser(userName);
 
-        // تحديث الغرامات حسب اليوم الحالي قبل التحقق
         updateFines(today);
 
-        // التحقق بعد التحديث
         if (!user.canBorrow(today)) {
             throw new IllegalStateException("User has overdue books or unpaid fines and cannot borrow.");
         }
@@ -138,14 +188,10 @@ public class LibraryService {
             throw new IllegalStateException("Book with ISBN " + isbn + " is already borrowed.");
         }
 
-        // إنشاء القرض
         Loan loan = new Loan(book, user, today);
-
-        // إضافة القرض للخدمة والمستخدم
         loans.add(loan);
-        user.addLoan(loan); // 🔑 هذا ضروري
+        user.addLoan(loan);
 
-        // إرسال ايميل
         String subject = "Library loan confirmation";
         String body = "Dear " + user.getName() + ",\n\n" +
                 "You have borrowed \"" + book.getTitle() + "\" (ISBN: " + book.getIsbn() + ").\n" +
@@ -155,9 +201,6 @@ public class LibraryService {
 
         return loan;
     }
-
-
-
 
     public void returnBook(String isbn, LocalDate returnDate) {
         requireAdminLoggedIn();
@@ -189,7 +232,17 @@ public class LibraryService {
 
         Map<LibraryUser, Double> fineByUser = new HashMap<>();
         for (Loan loan : loans) {
-            double fine = loan.calculateFine(today, DAILY_FINE_RATE);
+            LibraryItem item = loan.getItem();
+            FineStrategy strategy;
+            if (item instanceof Book) {
+                strategy = new BookFineStrategy();
+            } else if (item instanceof CD) {
+                strategy = new CDFineStrategy();
+            } else {
+                throw new IllegalStateException("Unknown item type");
+            }
+
+            double fine = loan.calculateFine(today, strategy);
             if (fine > 0) {
                 LibraryUser borrower = loan.getBorrower();
                 fineByUser.merge(borrower, fine, Double::sum);
@@ -227,35 +280,45 @@ public class LibraryService {
 
             String subject = "📚 Library Overdue Reminder";
             StringBuilder body = new StringBuilder();
+
             body.append("Dear ").append(user.getName()).append(",\n\n");
-            body.append("You have ").append(overdueLoans.size()).append(" overdue book(s):\n");
+            body.append("You have ").append(overdueLoans.size()).append(" overdue item(s):\n\n");
 
             for (Loan loan : overdueLoans) {
-                body.append(" - \"").append(loan.getBook().getTitle())
-                        .append("\" (ISBN: ").append(loan.getBook().getIsbn())
-                        .append("), due on ").append(loan.getDueDate()).append("\n");
+
+                long overdueDays = loan.getOverdueDays(today);
+
+                FineStrategy strategy =
+                        (loan.getItem() instanceof Book)
+                                ? new BookFineStrategy()
+                                : new CDFineStrategy();
+
+                double fine = loan.calculateFine(today, strategy);
+
+                body.append(" - \"").append(loan.getItem().getTitle())
+                        .append("\" (ID: ").append(loan.getItem().getId()).append(")")
+                        .append(" — Overdue by ").append(overdueDays).append(" days")
+                        .append(" — Fine: ").append(fine)
+                        .append("\n");
             }
 
-            double fine = overdueLoans.stream()
-                    .mapToDouble(l -> l.calculateFine(today, DAILY_FINE_RATE))
-                    .sum();
-            if (fine > 0) {
-                body.append("\nCurrent fine balance: $").append(fine).append("\n");
-            }
-
-            body.append("\nPlease return the books as soon as possible.\n\nLibrary System");
-
-            emailService.sendEmail("h.badran456@gmail.com", subject, body.toString());
+            body.append("\nPlease return the items and pay your fines as soon as possible.\n");
+            emailService.sendEmail(user.getEmail(), subject, body.toString());
         }
     }
+    public static void addUser(LibraryUser user) {
+        users.put(user.getName(), user);
+    }
+
+
 
     // =====================================================================
-    //                           SPRINT 4 (NEW)
+    // Sprint 4: Advanced Borrowing Rules
     // =====================================================================
 
     /**
-     * US4.1: Check if a user can borrow new books
-     * - Cannot borrow if overdue books or unpaid fines
+     * US4.1: Check if a user can borrow new items
+     * - Cannot borrow if overdue items or unpaid fines
      */
     public boolean canBorrowLibraryUser(String userName, LocalDate today) {
         Objects.requireNonNull(userName);
@@ -265,9 +328,8 @@ public class LibraryService {
         return user.canBorrow(today);
     }
 
-
     /**
-     * US4.2: Check if user has overdue books
+     * US4.2: Check if user has overdue items
      */
     public boolean userHasOverdueBooks(String userName, LocalDate today) {
         LibraryUser user = getOrCreateUser(userName);
@@ -281,9 +343,9 @@ public class LibraryService {
         LibraryUser user = getOrCreateUser(userName);
         return user.getFineBalance();
     }
-// ===================== US4.2: Unregister user
+
     /**
-     * Unregister a user
+     * US4.4: Unregister a user
      * - Only admins can unregister.
      * - Users with active loans or unpaid fines cannot be unregistered.
      */
@@ -306,14 +368,7 @@ public class LibraryService {
         users.remove(username);
     }
 
-
-
     private boolean currentUserIsAdmin() {
-        // تحقق من تسجيل دخول الأدمن
         return loggedInAdmin != null;
     }
-
-
-
-
 }

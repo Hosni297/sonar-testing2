@@ -6,7 +6,7 @@ import java.util.Objects;
 
 public class Loan {
 
-    private final Book book;
+    private final LibraryItem item;       // بدل Book صار عام لأي نوع وسائط
     private final LibraryUser borrower;
     private final LocalDate borrowDate;
     private final LocalDate dueDate;
@@ -14,21 +14,28 @@ public class Loan {
     private boolean returned;
     private LocalDate returnDate;
 
-    public static final int BORROW_PERIOD_DAYS = 28;
-
-    public Loan(Book book,
+    public Loan(LibraryItem item,
                 LibraryUser borrower,
                 LocalDate borrowDate) {
 
-        this.book = Objects.requireNonNull(book, "book must not be null");
+        this.item = Objects.requireNonNull(item, "item must not be null");
         this.borrower = Objects.requireNonNull(borrower, "borrower must not be null");
         this.borrowDate = Objects.requireNonNull(borrowDate, "borrowDate must not be null");
-        this.dueDate = borrowDate.plusDays(BORROW_PERIOD_DAYS);
+        this.dueDate = borrowDate.plusDays(item.getDueDays()); // يعتمد على نوع الوسيط
         this.returned = false;
     }
 
+    // Getter عام
+    public LibraryItem getItem() {
+        return item;
+    }
+
+    // إبقاء getBook() مؤقتًا عشان الكود القديم ما ينكسر
     public Book getBook() {
-        return book;
+        if (item instanceof Book) {
+            return (Book) item;
+        }
+        throw new IllegalStateException("This loan is not for a Book");
     }
 
     public LibraryUser getBorrower() {
@@ -54,13 +61,9 @@ public class Loan {
     public void markReturned(LocalDate returnDate) {
         this.returnDate = Objects.requireNonNull(returnDate, "returnDate must not be null");
         this.returned = true;
+        item.returnItem(); // تحديث حالة العنصر نفسه
     }
 
-    /**
-     * Overdue rule:
-     * - Borrowed for 28 days
-     * - Overdue if today is strictly after due date (i.e. 29+ days after borrow date).
-     */
     public boolean isOverdue(LocalDate today) {
         Objects.requireNonNull(today, "today must not be null");
         if (returned) {
@@ -69,15 +72,10 @@ public class Loan {
         return today.isAfter(dueDate);
     }
 
-    /**
-     * Calculate fine as (days overdue * dailyRate).
-     * If not overdue or negative dailyRate, fine is 0.
-     */
-    public double calculateFine(LocalDate today, double dailyRate) {
+    public double calculateFine(LocalDate today, FineStrategy strategy) {
         Objects.requireNonNull(today, "today must not be null");
-        if (dailyRate < 0) {
-            throw new IllegalArgumentException("dailyRate cannot be negative");
-        }
+        Objects.requireNonNull(strategy, "strategy must not be null");
+
         if (!isOverdue(today)) {
             return 0.0;
         }
@@ -85,17 +83,27 @@ public class Loan {
         if (daysOverdue <= 0) {
             return 0.0;
         }
-        return daysOverdue * dailyRate;
+        return strategy.calculateFine((int) daysOverdue);
     }
 
     @Override
     public String toString() {
         return "Loan{" +
-                "book=" + book.getTitle() +
+                "item=" + item.getTitle() +
                 ", borrower=" + borrower.getName() +
                 ", borrowDate=" + borrowDate +
                 ", dueDate=" + dueDate +
                 ", returned=" + returned +
                 '}';
     }
+    public int getOverdueDays(LocalDate today) {
+        Objects.requireNonNull(today, "today must not be null");
+
+        if (!isOverdue(today)) {
+            return 0;
+        }
+
+        return (int) ChronoUnit.DAYS.between(dueDate, today);
+    }
+
 }

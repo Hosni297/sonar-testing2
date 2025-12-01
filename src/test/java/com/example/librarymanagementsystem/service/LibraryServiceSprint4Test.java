@@ -1,5 +1,6 @@
 package com.example.librarymanagementsystem.service;
 
+import com.example.librarymanagementsystem.domain.LibraryUser;
 import com.example.librarymanagementsystem.domain.Loan;
 import jakarta.mail.MessagingException;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,9 @@ class LibraryServiceSprint4Test {
         service = new LibraryService(mockEmailService);
         boolean loggedIn = service.login("hods", "123");
         assertTrue(loggedIn);
+        service.addUser(new LibraryUser("Alice1", "alice1@example.com"));
+        service.addUser(new LibraryUser("Alice2", "alice2@example.com"));
+
     }
 
     @Test
@@ -29,16 +33,16 @@ class LibraryServiceSprint4Test {
         service.addBook("Book B", "Author B", "ISBN-B");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
-        service.borrowBook("Alice", "ISBN-A", borrowDate);
+        service.borrowBook("Alice1", "ISBN-A", borrowDate);
 
         // Simulate overdue
         LocalDate overdueDate = borrowDate.plusDays(29);
 
-        assertFalse(service.canBorrowLibraryUser("Alice", overdueDate),
+        assertFalse(service.canBorrowLibraryUser("Alice1", overdueDate),
                 "User should not be able to borrow with overdue books");
 
         assertThrows(IllegalStateException.class,
-                () -> service.borrowBook("Alice", "ISBN-B", overdueDate));
+                () -> service.borrowBook("Alice1", "ISBN-B", overdueDate));
     }
 
     @Test
@@ -47,17 +51,17 @@ class LibraryServiceSprint4Test {
         service.addBook("Book B", "Author B", "ISBN-B");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
-        service.borrowBook("Alice", "ISBN-A", borrowDate);
+        service.borrowBook("Alice1", "ISBN-A", borrowDate);
 
         // Move forward to accrue fines
         LocalDate overdueDate = borrowDate.plusDays(35);
         service.updateFines(overdueDate);
 
-        assertFalse(service.canBorrowLibraryUser("Alice", overdueDate),
+        assertFalse(service.canBorrowLibraryUser("Alice1", overdueDate),
                 "User should not be able to borrow with unpaid fines");
 
         assertThrows(IllegalStateException.class,
-                () -> service.borrowBook("Alice", "ISBN-B", overdueDate));
+                () -> service.borrowBook("Alice1", "ISBN-B", overdueDate));
     }
 
     @Test
@@ -66,26 +70,26 @@ class LibraryServiceSprint4Test {
         service.addBook("Book B", "Author B", "ISBN-B");
 
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
-        service.borrowBook("Alice", "ISBN-A", borrowDate);
+        service.borrowBook("Alice1", "ISBN-A", borrowDate);
 
         LocalDate overdueDate = borrowDate.plusDays(35);
         service.updateFines(overdueDate);
 
-        double fine = service.getFineBalance("Alice");
+        double fine = service.getFineBalance("Alice1");
         assertTrue(fine > 0);
 
         // Pay all fines
-        service.payFine("Alice", fine);
-        assertEquals(0.0, service.getFineBalance("Alice"));
+        service.payFine("Alice1", fine);
+        assertEquals(0.0, service.getFineBalance("Alice1"));
 
         // Return the overdue book before borrowing again
         service.returnBook("ISBN-A", overdueDate);
 
         // Now user should be allowed to
-        assertTrue(service.canBorrowLibraryUser("Alice", overdueDate),
+        assertTrue(service.canBorrowLibraryUser("Alice1", overdueDate),
                 "User should be allowed to borrow after paying fines and returning overdue books");
 
-        Loan loan = service.borrowBook("Alice", "ISBN-B", overdueDate);
+        Loan loan = service.borrowBook("Alice1", "ISBN-B", overdueDate);
         assertEquals("ISBN-B", loan.getBook().getIsbn());
     }
 
@@ -93,10 +97,10 @@ class LibraryServiceSprint4Test {
     void cannotUnregisterUserWithActiveLoans() throws Exception {
         service.addBook("Book A", "Author A", "ISBN-A");
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
-        service.borrowBook("Bob", "ISBN-A", borrowDate);
+        service.borrowBook("Bob1", "ISBN-A", borrowDate);
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> service.unregisterUser("Bob"));
+                () -> service.unregisterUser("Bob1"));
         assertTrue(ex.getMessage().contains("active loans"));
     }
 
@@ -109,14 +113,11 @@ class LibraryServiceSprint4Test {
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
         service.borrowBook("Charlie", "ISBN-B", borrowDate);
 
-        // تجاوز تاريخ الاستحقاق لتوليد الغرامة
         LocalDate overdueDate = borrowDate.plusDays(35);
         service.updateFines(overdueDate);
 
-        // ✅ رجع الكتاب حتى ما يكون عنده قرض نشط
         service.returnBook("ISBN-B", overdueDate);
 
-        // الآن عنده غرامة غير مدفوعة لكن بدون قروض نشطة
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> service.unregisterUser("Charlie"));
 

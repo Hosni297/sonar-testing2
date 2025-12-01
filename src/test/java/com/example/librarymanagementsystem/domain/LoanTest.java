@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class LoanTest {
 
     @Test
-    void constructorShouldSetFieldsAndDueDateAfter28Days() {
+    void constructorShouldSetFieldsAndDueDateAfterItemDueDays() {
         Book book = new Book("Clean Code", "Robert C. Martin", "ISBN-111");
         LibraryUser user = new LibraryUser("Alice");
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
@@ -19,7 +19,7 @@ class LoanTest {
         assertSame(book, loan.getBook());
         assertSame(user, loan.getBorrower());
         assertEquals(borrowDate, loan.getBorrowDate());
-        assertEquals(borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS), loan.getDueDate());
+        assertEquals(borrowDate.plusDays(book.getDueDays()), loan.getDueDate()); // ✅ بدل BORROW_PERIOD_DAYS
         assertFalse(loan.isReturned());
         assertNull(loan.getReturnDate());
     }
@@ -47,8 +47,8 @@ class LoanTest {
 
         Loan loan = new Loan(book, user, borrowDate);
 
-        LocalDate dayBeforeDue = borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS - 1);
-        LocalDate dueDate = borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS);
+        LocalDate dayBeforeDue = borrowDate.plusDays(book.getDueDays() - 1);
+        LocalDate dueDate = borrowDate.plusDays(book.getDueDays());
 
         assertFalse(loan.isOverdue(dayBeforeDue), "Not overdue one day before due date");
         assertFalse(loan.isOverdue(dueDate), "Not overdue on due date");
@@ -62,7 +62,7 @@ class LoanTest {
 
         Loan loan = new Loan(book, user, borrowDate);
 
-        LocalDate dayAfterDue = borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS + 1);
+        LocalDate dayAfterDue = borrowDate.plusDays(book.getDueDays() + 1);
 
         assertTrue(loan.isOverdue(dayAfterDue), "Overdue after due date");
     }
@@ -77,7 +77,7 @@ class LoanTest {
         LocalDate returnDate = borrowDate.plusDays(10);
         loan.markReturned(returnDate);
 
-        LocalDate laterDate = borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS + 10);
+        LocalDate laterDate = borrowDate.plusDays(book.getDueDays() + 10);
 
         assertFalse(loan.isOverdue(laterDate), "Returned loans should never be overdue");
     }
@@ -90,8 +90,8 @@ class LoanTest {
 
         Loan loan = new Loan(book, user, borrowDate);
 
-        LocalDate dueDate = borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS);
-        assertEquals(0.0, loan.calculateFine(dueDate, 1.0));
+        LocalDate dueDate = borrowDate.plusDays(book.getDueDays());
+        assertEquals(0.0, loan.calculateFine(dueDate, new BookFineStrategy()));
     }
 
     @Test
@@ -103,20 +103,20 @@ class LoanTest {
         Loan loan = new Loan(book, user, borrowDate);
 
         // Overdue by 3 days
-        LocalDate today = borrowDate.plusDays(Loan.BORROW_PERIOD_DAYS + 3);
-        double fine = loan.calculateFine(today, 2.5); // rate = 2.5 per day
+        LocalDate today = borrowDate.plusDays(book.getDueDays() + 3);
+        double fine = loan.calculateFine(today, new BookFineStrategy());
 
-        assertEquals(3 * 2.5, fine);
+        assertEquals(30 * 1, fine); // BookFineStrategy = 10 NIS per day
     }
 
     @Test
-    void calculateFineShouldThrowForNegativeRate() {
+    void calculateFineShouldThrowForNegativeStrategy() {
         Book book = new Book("Clean Code", "Robert C. Martin", "ISBN-111");
         LibraryUser user = new LibraryUser("Alice");
         LocalDate borrowDate = LocalDate.of(2025, 1, 1);
         Loan loan = new Loan(book, user, borrowDate);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> loan.calculateFine(borrowDate.plusDays(50), -1.0));
+        assertThrows(NullPointerException.class,
+                () -> loan.calculateFine(borrowDate.plusDays(50), null));
     }
 }
