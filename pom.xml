@@ -12,7 +12,9 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 <junit.version>5.10.0</junit.version>  </properties>
-
+<properties>
+  <sonar.organization>meho-hos</sonar.organization>
+</properties>
   <dependencies>
       <dependency>
           <groupId>org.junit.jupiter</groupId>
