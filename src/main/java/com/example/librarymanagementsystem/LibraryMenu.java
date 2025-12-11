@@ -554,7 +554,7 @@ public class LibraryMenu {
             System.out.println("\n✓ User " + userName + " unregistered successfully!");
         } catch (Exception e) {
             System.out.println("\n✗ Error: " + e.getMessage());
-        }
+        } ///
     }
     
     private void checkBorrowStatus() {
