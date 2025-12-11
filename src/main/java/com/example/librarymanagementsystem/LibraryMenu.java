@@ -574,7 +574,7 @@ public class LibraryMenu {
         } catch (Exception e) {
             System.out.println("\n✗ Error: " + e.getMessage());
         }
-    } //hi
+    } //hello
     
     public static void main(String[] args) {
         LibraryMenu menu = new LibraryMenu();
